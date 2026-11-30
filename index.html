@@ -889,6 +889,9 @@ var TOPE_LISTA = 50;
    una lista es el truco de watch_videos, y ninguna de las dos existe en
    YouTube Music: esas siguen yendo a YouTube igual. */
 function aMusic(){ return localStorage.getItem('mytbe.destino') === 'music'; }
+/* El widget de escritorio (yt-widget) se abre con un link ytmini:, que el
+   widget registra en Windows. Solo tiene sentido en la PC, y no sabe de listas. */
+function aWidget(){ return !esAndroid() && localStorage.getItem('mytbe.destino') === 'widget'; }
 
 var PAQUETE = {
   yt:    'com.google.android.youtube',
@@ -933,6 +936,7 @@ function launch(item, anotar){
      queda atras tal como estaba. Con una lista no: watch_videos es un
      redirect que la app no necesariamente sigue, y el navegador si. */
   if(esAndroid() && item.kind !== 'playlist') location.href = intentDe(url);
+  else if(aWidget() && item.kind !== 'playlist') location.href = 'ytmini:' + encodeURIComponent(url);
   else window.open(url, '_blank', 'noopener');
 }
 
@@ -3241,8 +3245,10 @@ function askConfig(){
       'en Android Auto con el tema en pantalla; YouTube no. Ojo: no todo video existe ' +
       'en Music, y las radios y las listas van a YouTube igual.</p>' +
       '<div class="seg" id="segdest">' +
-        '<button data-dest="" class="' + (aMusic() ? '' : 'on') + '">YouTube</button>' +
+        '<button data-dest="" class="' + (aMusic() || aWidget() ? '' : 'on') + '">YouTube</button>' +
         '<button data-dest="music" class="' + (aMusic() ? 'on' : '') + '">YouTube Music</button>' +
+        (esAndroid() ? '' :
+          '<button data-dest="widget" class="' + (aWidget() ? 'on' : '') + '">Widget</button>') +
       '</div>' +
       '<button class="close" data-oauth>' +
         (clienteOauth() ? 'Cambiar el permiso de YouTube' : 'Permitir crear listas en tu cuenta') +
@@ -3299,7 +3305,7 @@ function askConfig(){
                              ? 'vale ' + Math.round((per.vence - Date.now()) / 60000) + ' min'
                              : 'vencido')
                         : 'NO') + '\n' +
-      'destino   ' + (aMusic() ? 'YouTube Music' : 'YouTube') + '\n' +
+      'destino   ' + (aMusic() ? 'YouTube Music' : aWidget() ? 'Widget' : 'YouTube') + '\n' +
       'sync      ' + syncDice + '\n' +
       'listas    ' + (listas.length ? '\n' + listas.join('\n') : 'ninguna guardada');
   })();
