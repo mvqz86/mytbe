@@ -545,6 +545,50 @@ button:active{background:linear-gradient(var(--btn-a2),var(--btn-b2))}
 
 .newf{display:flex;gap:6px;margin-bottom:6px}
 .newf input{flex:1;min-width:0}
+
+/* ---- vista para el auto ----
+   Telefono acostado: tapa todo con botones grandes, sin deslizar ni escribir.
+   Siempre oscura, elija lo que elija el tema: de noche en la ruta, una
+   pantalla clara encandila. El hueco de abajo a la izquierda es para el
+   boton verde de volver que dibuja el launcher (76x76 a 22 del borde). */
+.auto{position:fixed;inset:0;z-index:40;background:#171b21;color:#e8ecef;
+  padding:10px max(14px,env(safe-area-inset-right)) 12px max(18px,env(safe-area-inset-left));
+  display:grid;grid-template-columns:240px minmax(0,1fr) 76px;gap:12px;
+  user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.auto[hidden]{display:none}
+html.enauto,html.enauto body{overflow:hidden}
+html.enauto .shell{visibility:hidden}
+.auto button{font:bold 16px Arial,Helvetica,sans-serif;color:#e8ecef;border:1px solid #4a545f;
+  border-radius:10px;background:linear-gradient(#39414b,#272d35);cursor:pointer;margin:0;min-width:0}
+.auto .asolapas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-auto-rows:minmax(44px,1fr);gap:8px;margin-bottom:94px;min-height:0;overflow-y:auto}
+.auto .asolapas button{font-size:15px;padding:0 4px;overflow:hidden;text-overflow:ellipsis}
+.auto .asolapas button.on{background:#3f6da4;border-color:#7fb2ff;color:#fff}
+.auto .amedio{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+.auto .avolver{height:48px;flex:none;text-align:left;padding:0 16px;font-size:18px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.auto .agrilla{flex:1;min-height:0;display:grid;gap:10px;
+  grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.auto .avacia{flex:1;display:grid;place-items:center;font-size:18px;color:#b9c3cd}
+.auto .aitem{position:relative;overflow:hidden;padding:0;background:#272d35}
+.auto .aitem img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.auto .aitem b{font-weight:bold;position:absolute;left:0;right:0;bottom:0;padding:20px 9px 8px;text-align:left;
+  line-height:1.15;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.88) 45%)}
+.auto .aitem b span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.auto .aitem i{position:absolute;top:8px;right:8px;width:14px;height:14px;border-radius:50%;
+  background:#e3262d;border:2px solid #fff}
+/* Carpeta: collage de cuatro tapas y el nombre sobre una franja azul */
+.auto .acarpeta u{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.auto .acarpeta u.sola{grid-template-columns:1fr;grid-template-rows:1fr}
+.auto .acarpeta u span{position:relative;overflow:hidden}
+.auto .acarpeta b{padding:11px 4px;background:#3f6da4;text-align:center;font-size:16px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.auto .aitem:active{outline:4px solid #7fb2ff}
+.auto .alado{display:grid;grid-template-rows:repeat(3,minmax(0,1fr));gap:10px}
+.auto .alado button{font-size:28px;padding:0}
+.auto .alado .aplay{background:#cc181e;border-color:#ff5f5f;color:#fff}
+.auto .alado button:disabled{opacity:.3}
+.auto .apag{display:grid;place-items:center;font-size:20px;font-weight:bold}
 </style>
 </head>
 <body>
@@ -592,6 +636,9 @@ button:active{background:linear-gradient(var(--btn-a2),var(--btn-b2))}
   <input type="file" id="file" accept="application/json,.json" hidden>
 
 </div>
+
+<!-- La vista del telefono acostado. La llena renderAuto(). -->
+<div class="auto" id="auto" hidden></div>
 
 <div class="modal" id="modal" hidden><div class="box" id="box"></div></div>
 
@@ -1070,6 +1117,7 @@ function render(){
   if(results)                 renderResults();
   else if(current === RECIENTES) renderRecientes();
   else                        renderFolder();
+  renderAuto();
 }
 
 /* ---- recientes ---- */
@@ -3864,6 +3912,148 @@ $('#panel').addEventListener('input', function(e){
   refiltrar();
 });
 
+/* ============ vista para el auto ============
+   Aparece sola con el telefono acostado y se va al enderezarlo. Es otra forma
+   de mirar lo mismo: la solapa abierta es la de siempre (current), y aca solo
+   se recuerda en que carpeta y en que pagina se esta. */
+var autoPuesto = false, autoRuta = [], autoPag = 0, autoHtml = '';
+var AUTO_POR_PAG = 6;
+
+/* Se mira la pantalla y no solo la ventana. En la PC y la tablet no aparece
+   nunca. Y el ancho minimo descarta la pantalla dividida con el telefono
+   derecho: ahi la mitad de arriba tambien es mas ancha que alta. */
+function tocaAuto(){
+  return Math.min(screen.width, screen.height) < 600 &&
+         window.innerWidth >= 600 && window.innerWidth > window.innerHeight;
+}
+function revisarAuto(){
+  var va = tocaAuto();
+  if(va === autoPuesto) return;
+  autoPuesto = va;
+  autoRuta = []; autoPag = 0;
+  document.documentElement.classList.toggle('enauto', va);
+  $('#auto').hidden = !va;
+  if(perfilActual) render();
+}
+
+/* Lo que se ve: primero las carpetas y despues lo suelto. */
+function autoLista(){
+  if(current === RECIENTES)
+    return db.reproducidos.map(function(r){ return {it:r}; });
+  var id = autoRuta.length ? autoRuta[autoRuta.length - 1] : raizDe(current);
+  var f = carpetaPorId(id);
+  return hijasDe(id).map(function(c){ return {carpeta:c}; })
+    .concat((f ? f.items : []).map(function(it){ return {it:it}; }));
+}
+/* Todo lo que cuelga de una carpeta, en el orden en que se ve. */
+function autoTodo(id){
+  var f = carpetaPorId(id), todo = [];
+  hijasDe(id).forEach(function(h){ todo = todo.concat(autoTodo(h.id)); });
+  return todo.concat(f ? f.items : []);
+}
+/* Lo que haria sonar el boton rojo. En una solapa que abre con carpetas no
+   hay boton: mezclaria toda la musica. */
+function autoSuena(lista){
+  if(!autoRuta.length && lista.length && lista[0].carpeta) return [];
+  var todo = autoRuta.length ? autoTodo(autoRuta[autoRuta.length - 1])
+                             : lista.map(function(x){ return x.it; });
+  return todo.filter(function(i){ return i.kind === 'video'; }).slice(0, TOPE_LISTA);
+}
+
+function autoTapa(src){
+  return '<img src="' + esc(src || PLACEHOLDER) + '" alt="" onerror="imgFallback(this)">';
+}
+function autoTarjeta(x, i){
+  if(x.carpeta){
+    var tapas = autoTodo(x.carpeta.id).filter(function(t){ return t.thumb; }).slice(0, 4);
+    if(tapas.length < 4) tapas = tapas.slice(0, 1);
+    return '<button class="aitem acarpeta" data-aentrar="' + esc(x.carpeta.id) + '">' +
+      '<u' + (tapas.length < 2 ? ' class="sola"' : '') + '>' +
+      tapas.map(function(t){ return '<span>' + autoTapa(t.thumb) + '</span>'; }).join('') +
+      '</u><b>' + esc(x.carpeta.name) + '</b></button>';
+  }
+  return '<button class="aitem" data-atocar="' + i + '">' + autoTapa(x.it.thumb) +
+    (x.it.kind === 'radio' ? '<i></i>' : '') +
+    '<b><span>' + esc(x.it.title || 'Sin titulo') + '</span></b></button>';
+}
+
+var autoVista = [];     /* lo que esta dibujado, para que el toque no erre */
+
+function renderAuto(){
+  if(!autoPuesto) return;
+  /* La sincronizacion pudo borrar o mover la carpeta donde estabamos. */
+  for(var k = 0; k < autoRuta.length; k++){
+    var c = carpetaPorId(autoRuta[k]);
+    if(!c || c.padre !== (k ? autoRuta[k - 1] : raizDe(current))){ autoRuta = autoRuta.slice(0, k); autoPag = 0; }
+  }
+  var lista = autoVista = autoLista();
+  var paginas = Math.max(1, Math.ceil(lista.length / AUTO_POR_PAG));
+  autoPag = Math.min(autoPag, paginas - 1);
+  var desde = autoPag * AUTO_POR_PAG;
+  var activa = current === RECIENTES ? RECIENTES : raizDe(current);
+
+  var html = '<div class="asolapas">' +
+    hijasDe(null).concat({id:RECIENTES, name:'Recientes'}).map(function(f){
+      return '<button data-asolapa="' + esc(f.id) + '"' + (f.id === activa ? ' class="on"' : '') + '>' +
+             esc(f.name) + '</button>';
+    }).join('') + '</div><div class="amedio">' +
+    (autoRuta.length
+      ? '<button class="avolver" data-avolver>&#9664;&#xFE0E;&nbsp; ' +
+        autoRuta.map(function(id){ return esc(carpetaPorId(id).name); }).join(' &rsaquo; ') + '</button>'
+      : '') +
+    (lista.length
+      ? '<div class="agrilla">' + lista.slice(desde, desde + AUTO_POR_PAG).map(function(x, i){
+          return autoTarjeta(x, desde + i);
+        }).join('') + '</div>'
+      : '<div class="avacia">No hay nada guardado</div>') +
+    '</div><div class="alado">' +
+    '<button data-apag="-1" aria-label="Pagina anterior"' + (autoPag ? '' : ' disabled') + '>&#9650;&#xFE0E;</button>' +
+    (autoSuena(lista).length
+      ? '<button class="aplay" data-atodo aria-label="Reproducir todo">&#9654;&#xFE0E;</button>'
+      : '<div class="apag">' + (autoPag + 1) + ' / ' + paginas + '</div>') +
+    '<button data-apag="1" aria-label="Pagina siguiente"' + (autoPag < paginas - 1 ? '' : ' disabled') + '>&#9660;&#xFE0E;</button></div>';
+
+  /* Si no cambio nada no se toca: redibujar justo entre que el dedo baja y
+     sube se come el toque. */
+  if(html === autoHtml) return;
+  autoHtml = html;
+  $('#auto').innerHTML = html;
+}
+
+$('#auto').addEventListener('click', function(e){
+  var b = e.target.closest('button');
+  if(!b || b.disabled) return;
+  var d = b.dataset;
+  if(d.asolapa){
+    current = d.asolapa; autoRuta = []; autoPag = 0;
+    results = null; modoOrden = false; modoCarpetas = false; filtro = '';
+    ladoInicial(); render();
+    return;
+  }
+  if(d.aentrar){ autoRuta.push(d.aentrar); autoPag = 0; renderAuto(); return; }
+  if('avolver' in d){ autoRuta.pop(); autoPag = 0; renderAuto(); return; }
+  if(d.apag){ autoPag += +d.apag; renderAuto(); return; }
+  if('atodo' in d){
+    var ult = carpetaPorId(autoRuta.length ? autoRuta[autoRuta.length - 1] : raizDe(current));
+    reproducirLista(autoSuena(autoVista), current === RECIENTES ? 'Recientes' : ult.name);
+    return;
+  }
+  if(d.atocar){
+    var it = autoVista[+d.atocar].it;
+    /* Manejando no se arma nada en la cuenta: si la lista ya esta en Music se
+       abre alla, y si no, suena en YouTube. */
+    if(it.kind === 'playlist' && aMusic() && it.listaYT){ abrirEnMusic(it.listaYT); return; }
+    launch(it);
+  }
+});
+/* Un solo aviso no alcanza: al girar, el tamano puede llegar tarde, y girando
+   dentro de YouTube puede no llegar. Se mira de nuevo al rato y al volver. */
+function revisarAutoYLuego(){ revisarAuto(); setTimeout(revisarAuto, 400); }
+window.addEventListener('resize', revisarAutoYLuego);
+window.addEventListener('orientationchange', revisarAutoYLuego);
+window.addEventListener('pageshow', revisarAutoYLuego);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) revisarAutoYLuego(); });
+
 $('#tabs').addEventListener('scroll', sombrasTabs);
 window.addEventListener('resize', sombrasTabs);
 
@@ -3879,6 +4069,7 @@ estadoRed();
    direccion, para que el resto arranque como siempre. */
 var vueltaDeGoogle = volviendoDeGoogle();
 
+revisarAuto();
 arrancar();
 </script>
 </body>
